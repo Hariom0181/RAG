@@ -1,0 +1,67 @@
+from pypdf import PdfReader
+import json 
+from pathlib import Path 
+
+def load_pdf(pdf_path):
+
+    pdf_path = Path(pdf_path)
+
+    # Check whether PDF exists
+    if not pdf_path.exists():
+        raise FileNotFoundError(f"PDF not found: {pdf_path}")
+
+    # Open PDF
+    reader = PdfReader(pdf_path)
+
+    # Store extracted information
+    document_data = {
+        "filename": pdf_path.name,
+        "total_pages": len(reader.pages),
+        "pages": []
+    }
+    
+    print("Total pages:", len(reader.pages))
+    # Extract text page by page
+    for page_number, page in enumerate(reader.pages, start=1):
+        print("Processing page:", page_number)
+
+        text = page.extract_text() or ""
+
+        document_data["pages"].append({
+            "page_number": page_number,
+            "text": text
+            })
+        
+      
+
+    return document_data
+
+
+def save_processed_data(document_data, output_dir):
+
+    output_dir = Path(output_dir)
+
+    # Create directory if it doesn't exist
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    # Generate output filename
+    filename = Path(document_data["filename"]).stem + ".json"
+
+    output_path = output_dir / filename
+
+    # Save extracted information
+    with open(output_path, "w", encoding="utf-8") as file:
+        json.dump(document_data, file, indent=4, ensure_ascii=False)
+
+    print(f"Processed data saved at: {output_path}")
+
+
+if __name__ == "__main__":
+
+    pdf_path = "data/raw/sample.pdf"
+
+    document_data = load_pdf(pdf_path)
+
+    save_processed_data(document_data, "data/processed")
+
+    print("PDF loading completed successfully!")
