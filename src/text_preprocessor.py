@@ -38,6 +38,7 @@ def normalize_line(line):
     """Normalize a line for comparison without changing its original text."""
     line = line.lower().strip()
     line = re.sub(r"\s+", " ", line)
+    line = re.sub(r"\d+", "#", line)  # so "Page 3" and "Page 4" look the same
     return line
 
 

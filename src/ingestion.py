@@ -27,9 +27,10 @@ def discover_pdfs(input_dir="data/raw"):
     return pdf_files
 
 
-if __name__ == "__main__":
+def run_ingestion(input_dir="data/raw"):
+    """Load, clean, chunk, embed and store every PDF in input_dir."""
 
-    pdf_files = discover_pdfs()
+    pdf_files = discover_pdfs(input_dir)
 
     print("Total PDF files found:", len(pdf_files))
 
@@ -134,3 +135,9 @@ if __name__ == "__main__":
     print("New records inserted:", result["inserted"])
     print("Existing records skipped:", result["skipped"])
     print("Total records in collection:", result["total_records"])
+
+    return result
+
+
+if __name__ == "__main__":
+    run_ingestion()

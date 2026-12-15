@@ -2,12 +2,21 @@
 import re
 from rank_bm25 import BM25Okapi
 
-from src.vector_store import collection
+from src.db import collection
+
+
+STOPWORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "by", "can", "do", "does",
+    "for", "from", "has", "have", "how", "in", "is", "it", "of", "on", "or",
+    "that", "the", "there", "this", "to", "was", "what", "when", "where",
+    "which", "who", "why", "will", "with",
+}
 
 
 def tokenize(text):
-    """Convert text into lowercase word tokens."""
-    return re.findall(r"\b\w+\b", text.lower())
+    """Convert text into lowercase word tokens, dropping common stopwords."""
+    tokens = re.findall(r"\b\w+\b", text.lower())
+    return [t for t in tokens if t not in STOPWORDS]
 
 
 def retrieve_keyword_documents(question, top_k=3):
@@ -42,6 +51,9 @@ def retrieve_keyword_documents(question, top_k=3):
     # Tokenize the user's question.
     tokenized_question = tokenize(question)
 
+    if not tokenized_question:
+        return []
+
     # Calculate relevance scores.
     scores = bm25.get_scores(tokenized_question)
 
@@ -56,6 +68,8 @@ def retrieve_keyword_documents(question, top_k=3):
     results = []
 
     for index in ranked_indices[:top_k]:
+        if scores[index] <= 0:
+            break  # no keyword overlap: don't pollute the fusion
         results.append({
             "id" : ids[index],
             "document": documents[index],

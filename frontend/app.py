@@ -6,7 +6,8 @@
 import sys
 import re
 import hashlib
-import subprocess
+import io
+import contextlib
 from pathlib import Path
 
 import streamlit as st
@@ -20,6 +21,8 @@ if str(PROJECT_ROOT) not in sys.path:
 
 # Connect the existing RAG backend
 from src.rag_pipeline import answer_question
+from src.ingestion import run_ingestion
+from src.db import collection
 
 
 # ============================================================
@@ -321,10 +324,10 @@ if st.session_state.navigation == "Dashboard":
 
             st.metric(
                 "Indexed chunks",
-                "—"
+                collection.count()
             )
 
-            st.caption("Live ChromaDB statistics not connected yet.")
+            st.caption("Chunks stored in ChromaDB.")
 
     with col3:
 
@@ -522,15 +525,9 @@ elif st.session_state.navigation == "Chat":
 
             st.session_state.chat_history.append({
                 "role": "assistant",
-                "content": (
-                    "Sorry, an error occurred while processing "
-                    "your question. Please check the application "
-                    "terminal for details."
-                ),
+                "content": f"Sorry, an error occurred: {error}",
                 "sources": []
             })
-
-            st.error(f"RAG processing error: {error}")
 
         st.rerun()
 
@@ -582,10 +579,11 @@ elif st.session_state.navigation == "Documents":
             "No PDF files found. Upload documents to get started."
         )
 
-        if st.button("Upload your first PDF →"):
-
-            st.session_state.navigation = "Upload PDFs"
-            st.rerun()
+        st.button(
+            "Upload your first PDF →",
+            on_click=navigate_to,
+            args=("Upload PDFs",)
+        )
 
     else:
 
@@ -678,54 +676,19 @@ elif st.session_state.navigation == "Upload PDFs":
                 "and updating ChromaDB..."
             ):
 
-                result = subprocess.run(
-                    [
-                        sys.executable,
-                        "-m",
-                        "src.ingestion"
-                    ],
-                    cwd=str(PROJECT_ROOT),
-                    capture_output=True,
-                    text=True,
-                    timeout=900
-                )
+                log = io.StringIO()
 
-            if result.returncode == 0:
+                with contextlib.redirect_stdout(log):
+                    summary = run_ingestion(str(RAW_DIR))
 
-                st.success(
-                    "Document ingestion completed successfully!"
-                )
-
-                if result.stdout:
-
-                    with st.expander("View processing log"):
-
-                        st.code(
-                            result.stdout,
-                            language="text"
-                        )
-
-            else:
-
-                st.error(
-                    "The ingestion process failed."
-                )
-
-                if result.stdout:
-
-                    st.text("Standard output:")
-                    st.code(result.stdout)
-
-                if result.stderr:
-
-                    st.text("Error details:")
-                    st.code(result.stderr)
-
-        except subprocess.TimeoutExpired:
-
-            st.error(
-                "Document processing exceeded the 15-minute limit."
+            st.success(
+                "Document ingestion completed successfully! "
+                f"New chunks: {summary['inserted']}, "
+                f"already indexed: {summary['skipped']}."
             )
+
+            with st.expander("View processing log"):
+                st.code(log.getvalue(), language="text")
 
         except Exception as error:
 

@@ -1,17 +1,7 @@
 
 import hashlib
-import chromadb
 
-
-# 1. Connect to the existing persistent database
-client = chromadb.PersistentClient(
-    path="data/chroma_db"
-)
-
-# 2. Access the existing collection
-collection = client.get_collection(
-    name="rag_documents"
-)
+from src.db import collection
 
 
 def add_chunks(chunks, embeddings):

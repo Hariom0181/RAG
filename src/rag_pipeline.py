@@ -12,7 +12,10 @@ def answer_question(question, top_k=3, candidate_k=10):
     )
 
     if not results:
-        return "No documents are available for answering this question."
+        return {
+            "answer": "No documents are available for answering this question.",
+            "sources": []
+        }
 
     context_parts = []
     sources = []
@@ -47,7 +50,11 @@ Content:
 
     answer = generate_answer(question, context)
 
+    # Don't show sources when the model says the documents have no answer.
+    if "not available in the provided documents" in (answer or "").lower():
+        sources = []
+
     return {
-        "answer": answer,
+        "answer": answer or "The model returned no answer.",
         "sources": sources
     }

@@ -30,14 +30,22 @@ Follow these rules:
 # Load environment variables from .env
 load_dotenv()
 
-# Get API key
-api_key = os.getenv("GEMINI_API_KEY")
+_client = None
 
-if not api_key:
-    raise ValueError("GEMINI_API_KEY not found in .env file.")
 
-# Create Gemini client
-client = genai.Client(api_key=api_key)
+def get_client():
+    """Create the Gemini client on first use, so importing never crashes."""
+    global _client
+
+    if _client is None:
+        api_key = os.getenv("GEMINI_API_KEY")
+
+        if not api_key:
+            raise ValueError("GEMINI_API_KEY not found. Add it to the .env file.")
+
+        _client = genai.Client(api_key=api_key)
+
+    return _client
 
 # Model selection
 MODEL_NAME = "gemini-3.5-flash-lite"
@@ -48,7 +56,7 @@ def generate_response(prompt):
     if not isinstance(prompt, str) or not prompt.strip():
         raise ValueError("Prompt must be a non-empty string.")
 
-    response = client.models.generate_content(
+    response = get_client().models.generate_content(
         model=MODEL_NAME,
         contents=prompt
     )
@@ -75,7 +83,7 @@ User Question:
 {question}
 """
 
-    response = client.models.generate_content(
+    response = get_client().models.generate_content(
         model=MODEL_NAME,
         contents=prompt,
         config=types.GenerateContentConfig(
