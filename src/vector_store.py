@@ -2,16 +2,24 @@
 import hashlib
 import chromadb
 
+from src.config import CHROMA_DIR, COLLECTION_NAME
 
-# 1. Connect to the existing persistent database
+
+# 1. Connect to the persistent database
 client = chromadb.PersistentClient(
-    path="data/chroma_db"
+    path=str(CHROMA_DIR)
 )
 
-# 2. Access the existing collection
-collection = client.get_collection(
-    name="rag_documents"
+# 2. Create the collection on first run
+collection = client.get_or_create_collection(
+    name=COLLECTION_NAME
 )
+
+
+def delete_document(filename):
+    """Remove every stored chunk of one document."""
+
+    collection.delete(where={"filename": filename})
 
 
 def add_chunks(chunks, embeddings):
@@ -86,7 +94,21 @@ def add_chunks(chunks, embeddings):
             "chunk_index": chunk["chunk_index"]
         })
 
-    # 6. Find IDs that already exist
+    # 6. Remove chunks left over from older versions of these files
+    new_ids = set(ids)
+
+    for filename in documents:
+        old_ids = collection.get(
+            where={"filename": filename},
+            include=[]
+        )["ids"]
+
+        stale_ids = [i for i in old_ids if i not in new_ids]
+
+        if stale_ids:
+            collection.delete(ids=stale_ids)
+
+    # Find IDs that already exist
     existing_records = collection.get(
         ids=ids,
         include=[]

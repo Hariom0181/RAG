@@ -1,5 +1,6 @@
 
 import os
+from datetime import datetime, timedelta, timezone
 
 from dotenv import load_dotenv
 from google import genai
@@ -24,6 +25,13 @@ Follow these rules:
 
 5. Provide clear, accurate and understandable
    answers.
+
+6. Use today's date to say whether a deadline
+   has passed or how many days are left.
+
+7. If sources give different dates for the same
+   thing, mention both with their source and say
+   which notice appears to be newer. Never guess.
 """
 
 
@@ -40,7 +48,10 @@ if not api_key:
 client = genai.Client(api_key=api_key)
 
 # Model selection
-MODEL_NAME = "gemini-3.5-flash-lite"
+MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+
+# Indian Standard Time
+IST = timezone(timedelta(hours=5, minutes=30))
 
 
 def generate_response(prompt):
@@ -65,7 +76,11 @@ def generate_answer(question, context):
     if not isinstance(context, str) or not context.strip():
         raise ValueError("Context must be a non-empty string.")
 
+    today = datetime.now(IST).strftime("%A, %d %B %Y")
+
     prompt = f"""
+Today's Date: {today}
+
 Retrieved Context:
 
 {context}
@@ -85,6 +100,26 @@ User Question:
     )
 
     return response.text
+
+def transcribe_pdf(pdf_bytes):
+    """Return the text of a scanned single-page PDF."""
+
+    response = client.models.generate_content(
+        model=MODEL_NAME,
+        contents=[
+            types.Part.from_bytes(
+                data=pdf_bytes,
+                mime_type="application/pdf"
+            ),
+            "Transcribe all text on this page exactly. "
+            "Keep each table row on one line. "
+            "Output only the transcription."
+        ],
+        config=types.GenerateContentConfig(temperature=0)
+    )
+
+    return response.text or ""
+
 
 if __name__ == "__main__":
 

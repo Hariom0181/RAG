@@ -1,6 +1,27 @@
-from pypdf import PdfReader
+from io import BytesIO
+
+from pypdf import PdfReader, PdfWriter
 import json 
 from pathlib import Path 
+
+# Pages with less text than this are treated as scanned images
+MIN_TEXT_CHARS = 20
+
+
+def read_scanned_page(page):
+    """Ask Gemini to transcribe a page that has no text layer."""
+
+    # Imported here so normal PDFs do not need an API key
+    from src.llm import transcribe_pdf
+
+    writer = PdfWriter()
+    writer.add_page(page)
+
+    buffer = BytesIO()
+    writer.write(buffer)
+
+    return transcribe_pdf(buffer.getvalue())
+
 
 def load_pdf(pdf_path):
 
@@ -25,7 +46,16 @@ def load_pdf(pdf_path):
     for page_number, page in enumerate(reader.pages, start=1):
         print("Processing page:", page_number)
 
-        text = page.extract_text() or ""
+        # Layout mode keeps timetable columns on the same line
+        text = page.extract_text(extraction_mode="layout") or ""
+
+        if len(text.strip()) < MIN_TEXT_CHARS:
+            print("No text layer, reading scanned page:", page_number)
+
+            try:
+                text = read_scanned_page(page)
+            except Exception as error:
+                print(f"WARNING: page {page_number} not read: {error}")
 
         document_data["pages"].append({
             "page_number": page_number,

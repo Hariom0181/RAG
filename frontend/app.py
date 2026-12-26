@@ -3,10 +3,9 @@
 # 1. IMPORTS AND PROJECT PATH
 # ============================================================
 
+import os
 import sys
 import re
-import hashlib
-import subprocess
 from pathlib import Path
 
 import streamlit as st
@@ -20,6 +19,8 @@ if str(PROJECT_ROOT) not in sys.path:
 
 # Connect the existing RAG backend
 from src.rag_pipeline import answer_question
+from src.ingestion import ingest_pdf
+from src.vector_store import collection, delete_document
 
 
 # ============================================================
@@ -27,8 +28,8 @@ from src.rag_pipeline import answer_question
 # ============================================================
 
 st.set_page_config(
-    page_title="RAG Assistant",
-    page_icon="🧠",
+    page_title="College Deadline Assistant",
+    page_icon="🎓",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -197,10 +198,8 @@ def get_pdf_files():
 
 def save_uploaded_pdfs(uploaded_files):
     """
-    Save uploaded PDFs using a content-based filename.
-
-    This prevents files with different contents from
-    accidentally overwriting one another.
+    Save uploaded PDFs under their own names, so that a
+    revised notice replaces the old one.
     """
 
     RAW_DIR.mkdir(parents=True, exist_ok=True)
@@ -216,22 +215,13 @@ def save_uploaded_pdfs(uploaded_files):
                 f"{uploaded_file.name} does not appear to be a valid PDF."
             )
 
-        original_stem = Path(uploaded_file.name).stem
-
         safe_stem = re.sub(
             r'[<>:"/\\|?*]+',
             "_",
-            original_stem
-        ).strip(" .")
+            Path(uploaded_file.name).stem
+        ).strip(" .") or "document"
 
-        if not safe_stem:
-            safe_stem = "document"
-
-        content_hash = hashlib.sha256(content).hexdigest()[:12]
-
-        filename = f"{safe_stem}_{content_hash}.pdf"
-
-        destination = RAW_DIR / filename
+        destination = RAW_DIR / f"{safe_stem}.pdf"
 
         destination.write_bytes(content)
 
@@ -240,15 +230,34 @@ def save_uploaded_pdfs(uploaded_files):
     return saved_files
 
 
+def is_admin():
+    """
+    Only staff should change documents. Set ADMIN_PASSWORD
+    in .env before sharing the app with students.
+    """
+
+    password = os.getenv("ADMIN_PASSWORD")
+
+    if not password:
+        st.warning(
+            "ADMIN_PASSWORD is not set, so anyone can change documents."
+        )
+        return True
+
+    entered = st.text_input("Admin password", type="password")
+
+    return entered == password
+
+
 # ============================================================
 # 8. SIDEBAR
 # ============================================================
 
 with st.sidebar:
 
-    st.title("🧠 RAG Assistant")
+    st.title("🎓 College Assistant")
 
-    st.caption("Your intelligent document companion")
+    st.caption("Deadlines, timetables and notices")
 
     st.divider()
 
@@ -321,10 +330,10 @@ if st.session_state.navigation == "Dashboard":
 
             st.metric(
                 "Indexed chunks",
-                "—"
+                collection.count()
             )
 
-            st.caption("Live ChromaDB statistics not connected yet.")
+            st.caption("Stored in ChromaDB.")
 
     with col3:
 
@@ -341,7 +350,7 @@ if st.session_state.navigation == "Dashboard":
 
     st.divider()
 
-    st.subheader("Welcome to your RAG Assistant")
+    st.subheader("Welcome to your College Assistant")
 
     st.write(
         "Your document intelligence workspace. "
@@ -452,8 +461,8 @@ elif st.session_state.navigation == "Chat":
 
             st.markdown(
                 "Hello! 👋\n\n"
-                "I am your RAG Assistant. Ask me anything "
-                "about your indexed PDF documents."
+                "Ask me about exam form deadlines, "
+                "timetables and college notices."
             )
 
     # Display conversation history
@@ -548,6 +557,8 @@ elif st.session_state.navigation == "Documents":
 
     pdf_files = get_pdf_files()
 
+    admin = is_admin()
+
     col1, col2 = st.columns(2)
 
     with col1:
@@ -609,7 +620,13 @@ elif st.session_state.navigation == "Documents":
 
                 with col2:
 
-                    st.caption("Saved")
+                    if admin and st.button(
+                        "Delete",
+                        key=f"delete_{pdf_file.name}"
+                    ):
+                        delete_document(pdf_file.name)
+                        pdf_file.unlink()
+                        st.rerun()
 
 
 # ============================================================
@@ -622,6 +639,9 @@ elif st.session_state.navigation == "Upload PDFs":
         "Upload PDF Documents",
         "Add documents to your RAG knowledge base."
     )
+
+    if not is_admin():
+        st.stop()
 
     st.subheader("Select Documents")
 
@@ -649,8 +669,8 @@ elif st.session_state.navigation == "Upload PDFs":
     st.subheader("Process Documents")
 
     st.write(
-        "Save the selected PDFs and run your existing "
-        "folder-based ingestion pipeline."
+        "A PDF with the same file name as an earlier one "
+        "replaces it."
     )
 
     if st.button(
@@ -662,76 +682,28 @@ elif st.session_state.navigation == "Upload PDFs":
 
         try:
 
-            # Save uploaded documents
-
             saved_files = save_uploaded_pdfs(uploaded_files)
-
-            st.success(
-                f"{len(saved_files)} PDF file(s) saved successfully."
-            )
-
-            # Run existing ingestion module
-
-            with st.spinner(
-                "Processing documents: extracting text, "
-                "creating chunks, generating embeddings "
-                "and updating ChromaDB..."
-            ):
-
-                result = subprocess.run(
-                    [
-                        sys.executable,
-                        "-m",
-                        "src.ingestion"
-                    ],
-                    cwd=str(PROJECT_ROOT),
-                    capture_output=True,
-                    text=True,
-                    timeout=900
-                )
-
-            if result.returncode == 0:
-
-                st.success(
-                    "Document ingestion completed successfully!"
-                )
-
-                if result.stdout:
-
-                    with st.expander("View processing log"):
-
-                        st.code(
-                            result.stdout,
-                            language="text"
-                        )
-
-            else:
-
-                st.error(
-                    "The ingestion process failed."
-                )
-
-                if result.stdout:
-
-                    st.text("Standard output:")
-                    st.code(result.stdout)
-
-                if result.stderr:
-
-                    st.text("Error details:")
-                    st.code(result.stderr)
-
-        except subprocess.TimeoutExpired:
-
-            st.error(
-                "Document processing exceeded the 15-minute limit."
-            )
 
         except Exception as error:
 
-            st.error(
-                f"Upload or processing error: {error}"
-            )
+            st.error(f"Upload error: {error}")
+            st.stop()
+
+        for saved_file in saved_files:
+
+            try:
+
+                with st.spinner(f"Processing {saved_file.name}..."):
+                    result = ingest_pdf(saved_file)
+
+                st.success(
+                    f"{saved_file.name}: "
+                    f"{result['inserted']} new chunks indexed."
+                )
+
+            except Exception as error:
+
+                st.error(f"{saved_file.name}: {error}")
 
 
 # ============================================================

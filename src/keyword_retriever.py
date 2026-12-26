@@ -55,7 +55,12 @@ def retrieve_keyword_documents(question, top_k=3):
     # Return the top-k results.
     results = []
 
+    question_words = set(tokenized_question)
+
     for index in ranked_indices[:top_k]:
+        if not question_words & set(tokenized_documents[index]):
+            continue
+
         results.append({
             "id" : ids[index],
             "document": documents[index],

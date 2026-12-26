@@ -1,22 +1,6 @@
 
-import chromadb
-from sentence_transformers import SentenceTransformer
-
-
-# Load embedding model
-model = SentenceTransformer(
-    "sentence-transformers/all-MiniLM-L6-v2"
-)
-
-# Connect to ChromaDB
-client = chromadb.PersistentClient(
-    path="data/chroma_db"
-)
-
-collection = client.get_collection(
-    name="rag_documents"
-)
-
+from src.embedding_generator import model
+from src.vector_store import collection
 
 
 def retrieve_documents(question, top_k=3):

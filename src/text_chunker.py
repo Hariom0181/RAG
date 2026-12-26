@@ -102,34 +102,30 @@ def chunk_text_by_tokens(
             "overlap must be non-negative and smaller than chunk_size."
         )
 
-    # Convert text into token IDs without special tokens
-    token_ids = tokenizer.encode(
+    # Find where each token sits in the original text
+    offsets = tokenizer(
         text,
-        add_special_tokens=False
-    )
+        add_special_tokens=False,
+        return_offsets_mapping=True,
+        verbose=False
+    )["offset_mapping"]
 
     chunks = []
 
     step = chunk_size - overlap
 
-    # Divide token IDs into overlapping chunks
-    for start in range(0, len(token_ids), step):
+    # Cut the ORIGINAL text at token boundaries, so dates,
+    # capital letters and table rows stay as written
+    for start in range(0, len(offsets), step):
 
-        end = start + chunk_size
+        window = offsets[start:start + chunk_size]
 
-        chunk_token_ids = token_ids[start:end]
+        piece = text[window[0][0]:window[-1][1]].strip()
 
-        # Convert token IDs back into readable text
-        chunk_text = tokenizer.decode(
-            chunk_token_ids,
-            skip_special_tokens=True,
-            clean_up_tokenization_spaces=True
-        )
+        if piece:
+            chunks.append(piece)
 
-        if chunk_text.strip():
-            chunks.append(chunk_text)
-
-        if end >= len(token_ids):
+        if start + chunk_size >= len(offsets):
             break
 
     return chunks

@@ -3,7 +3,7 @@ from src.hybrid_retriever import retrieve_hybrid_documents
 from src.llm import generate_answer
 
 
-def answer_question(question, top_k=3, candidate_k=10):
+def answer_question(question, top_k=5, candidate_k=10):
 
     results = retrieve_hybrid_documents(
         question,
