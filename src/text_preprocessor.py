@@ -43,7 +43,7 @@ def normalize_line(line):
 
 
 def remove_repeated_headers_footers(
-    pages,
+    pages,    #consist of page number and pages text as dict
     top_lines=3,
     bottom_lines=3,
     frequency_threshold=0.6

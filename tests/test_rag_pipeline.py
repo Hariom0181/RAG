@@ -1,7 +1,7 @@
 
 from src.rag_pipeline import answer_question
 
-question = "who is prime minister of india?"
+question = "What is the fees of AIML"
 
 result = answer_question(question, top_k=3, candidate_k=10)
 
